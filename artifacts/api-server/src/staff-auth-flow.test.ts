@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import bcrypt from "bcrypt";
 import { trustedProductionOrigins } from "./runtime/request-origin";
+import type { Booking } from "@workspace/db/schema";
 
 test("only the two exact HTTPS Golf SIM production origins are aliases", () => {
   for (const canonical of ["https://golfsimsorel.ca","https://www.golfsimsorel.ca"]) {
@@ -24,6 +25,7 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     SESSION_SECRET: "isolated-session-fixture-never-production",
     CRON_SECRET: "isolated-cron-fixture-never-production",
     CALENDAR_ENABLED: "false", CONTACT_EMAIL_ENABLED: "false",
+    GOOGLE_CLIENT_ID: "fixture.apps.example.invalid", GOOGLE_CLIENT_SECRET: "fixture-only-not-a-real-secret",
   });
   const { runtimeSql } = await import("./runtime/sql");
   const records = new Map<string, {data: unknown; expires: Date}>();
@@ -53,7 +55,41 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     query: async (text: string) => ({rows:text.includes("pg_try_advisory_xact_lock")?[{locked:true}]:[]}),
     release() {},
   })) as unknown as typeof pool.connect;
-  storage.getBookingsByDateRange = async () => [];
+  const bookings=new Map<string,Booking>();
+  storage.getBookingsByDateRange = async (start,end) => [...bookings.values()].filter(b=>+b.date>=+start && +b.date<=+end);
+  storage.getAllBookings = async () => [...bookings.values()];
+  let nextBookingId=0;
+  storage.createBookingWithConflictCheck = async (input,conflicts) => {
+    if(conflicts([...bookings.values()])) return {booking:null,conflict:true};
+    const booking:Booking={...input,id:`fixture-booking-${++nextBookingId}`,phone:input.phone??null,
+      notes:input.notes??null,calendarEventId:null,createdAt:new Date()};
+    bookings.set(booking.id,booking);
+    return {booking,conflict:false};
+  };
+  storage.updateBookingCalendarEventId = async (id,eventId,contact) => {
+    assert.deepEqual(contact,{source:"personnel",granted:false});
+    bookings.get(id)!.calendarEventId=eventId;
+  };
+  storage.deleteBooking = async id => {bookings.delete(id);};
+  storage.getCalendarSettings = async () => undefined;
+  storage.getOAuthToken = async () => ({
+    id:"fixture-oauth",provider:"google",accessToken:"fixture-only-access-token",refreshToken:null,
+    expiresAt:new Date(Date.now()+3600000),scope:"https://www.googleapis.com/auth/calendar",tokenType:"Bearer",
+    email:"fixture@example.invalid",createdAt:new Date(),updatedAt:new Date(),
+  });
+  const {google}=await import("googleapis");
+  const calendarWrites: {calendarId:string;requestBody:{start:{dateTime:string};end:{dateTime:string}}}[]=[];
+  const originalCalendar=google.calendar;
+  google.calendar=(()=>({
+    events:{
+      insert:async (input:typeof calendarWrites[number])=>{
+        assert.equal(input.calendarId,"primary");
+        calendarWrites.push(input);
+        return {data:{id:`fixture-event-${calendarWrites.length}`}};
+      },
+      delete:async ()=>{throw new Error("Unexpected isolated Calendar deletion");},
+    },
+  })) as unknown as typeof google.calendar;
   storage.getScheduleForDay = async dayOfWeek => ({
     id:String(dayOfWeek+1),dayOfWeek,openHour:8,openMinute:0,lastBookingHour:22,lastBookingMinute:0,
     closeHour:26,closeMinute:0,updatedAt:new Date(),
@@ -79,6 +115,10 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     const setCookie = response.headers.get("set-cookie")!;
     assert.match(setCookie,/HttpOnly/); assert.match(setCookie,/Secure/);
     const cookie = setCookie.split(";")[0];
+    const postBooking = (date:string,duration:string,time="10:00",sessionCookie=cookie) => fetch(base+"/api/admin/bookings",{
+      method:"POST",headers:{...headers,cookie:sessionCookie},
+      body:JSON.stringify({date,duration,time,bayType:"1",players:2,name:"Fixture 2027",email:"fixture@example.invalid",phone:"555-555-0100"}),
+    });
     for (let i=0;i<2;i++) {
       const reload = await fetch(base+"/api/auth/session",{headers:{...headers,cookie}});
       assert.equal((await reload.json() as {authenticated:boolean}).authenticated,true);
@@ -92,20 +132,64 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
         assert.equal(data.ok,true);assert.equal(data.meta.date,date);assert.ok(data.slots.length>0);
       }
     }
+    // Exercise the real POST route and Calendar payload, not a mocked HTTP success.
+    // Only the persistence/provider boundaries are simulated; no external event is sent.
+    process.env.CALENDAR_ENABLED="true";
+    const durations=[["0.5h",30],["1h",60],["2h",120],["3h",180],["4h",240]] as const;
+    for(let month=1;month<=12;month++){
+      const date=`2027-${String(month).padStart(2,"0")}-15`;
+      for(const [duration,minutes] of durations){
+        bookings.clear();
+        const saved=await postBooking(date,duration);
+        assert.equal(saved.status,201,`POST ${date} / ${duration}`);
+        const result=await saved.json() as {ok:boolean;booking:Booking};
+        assert.equal(result.ok,true);assert.ok(result.booking.calendarEventId);
+        const listed=await fetch(base+"/api/admin/bookings",{headers:{...headers,cookie}});
+        assert.equal(listed.status,200);
+        const data=await listed.json() as {ok:boolean;bookings:(Omit<Booking,"date">&{date:string})[]};
+        const stored=data.bookings.find(b=>b.id===result.booking.id)!;
+        assert.ok(stored);assert.equal(stored.date.slice(0,10),date);
+        assert.equal(stored.duration,duration);assert.equal(stored.calendarEventId,result.booking.calendarEventId);
+        const event=calendarWrites.at(-1)!;
+        assert.ok(event.requestBody.start.dateTime.startsWith(date));
+        assert.equal(+new Date(event.requestBody.end.dateTime)-+new Date(event.requestBody.start.dateTime),minutes*60000);
+        const before=calendarWrites.length;
+        assert.equal((await postBooking(date,duration)).status,409,"a conflicting retry must not duplicate the booking");
+        assert.equal(calendarWrites.length,before);
+      }
+    }
+    bookings.clear();
+    assert.equal((await postBooking("2027-12-31","0.5h","24:30")).status,409,"the configured 22:00 last start still applies in 2027");
+    const regularSchedule=storage.getScheduleForDay;
+    storage.getScheduleForDay=async dayOfWeek=>({
+      ...(await regularSchedule(dayOfWeek))!,lastBookingHour:25,lastBookingMinute:30,
+    });
+    const midnight=await postBooking("2027-12-31","0.5h","24:30");
+    assert.equal(midnight.status,201);
+    assert.ok(calendarWrites.at(-1)!.requestBody.start.dateTime.startsWith("2028-01-01T00:30"));
+    storage.getScheduleForDay=regularSchedule;
+    const beforeExpiry={bookings:bookings.size,events:calendarWrites.length};
     for(const row of records.values()) row.expires=new Date(0);
     for(const date of ["2026-12-18","2027-01-15"]){
       const expired=await fetch(`${base}/api/admin/availability/optimized?date=${date}&duration=60`,{headers:{...headers,cookie}});
       assert.equal(expired.status,401);
       assert.equal((await expired.json() as {message:string}).message,"Non autorisé");
+      const rejected=await postBooking(date,"1h");
+      assert.equal(rejected.status,401);
+      assert.deepEqual({bookings:bookings.size,events:calendarWrites.length},beforeExpiry);
     }
     const renewed=await login("fixture-password");
     assert.equal(renewed.status,200);
     const renewedCookie=renewed.headers.get("set-cookie")!.split(";")[0];
     const future=await fetch(base+"/api/admin/availability/optimized?date=2027-01-15&duration=60",{headers:{...headers,cookie:renewedCookie}});
     assert.equal(future.status,200);
+    assert.equal((await postBooking("2027-01-15","1h","10:00",renewedCookie)).status,201,"reauthentication restores real creation for 2027");
     const rejected = await fetch(base+"/api/auth/login",{method:"POST",headers:{...headers,Origin:"https://other.invalid"},body:"{}"});
     assert.equal(rejected.status,403);
     assert.equal((await fetch(base+"/api/auth/logout",{method:"POST",headers:{...headers,cookie:renewedCookie}})).status,200);
     assert.equal((await (await fetch(base+"/api/auth/session",{headers:{...headers,cookie:renewedCookie}})).json() as {authenticated:boolean}).authenticated,false);
-  } finally { await new Promise<void>(resolve => server.close(()=>resolve())); }
+  } finally {
+    google.calendar=originalCalendar;
+    await new Promise<void>(resolve => server.close(()=>resolve()));
+  }
 });
