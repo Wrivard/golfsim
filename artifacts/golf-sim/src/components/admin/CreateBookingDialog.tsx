@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { ChevronDown } from "lucide-react";
 import { staffAvailableBays, staffAvailableTimes, type StaffAvailabilitySlot } from "./staffSlotTime";
 import { BOOKING_DURATIONS, durationMinutes, formatDuration, formatOperatingTime } from "@workspace/booking-domain";
+import { isStaffSessionExpired, readStaffBookingResponse } from "@/lib/staff-booking-response";
 
 /** Canonical catalogue value for a stored duration, or "" when it is outside the catalogue. */
 function canonicalDuration(value: string | undefined): string {
@@ -33,9 +34,13 @@ export interface BookingPrefill {
 }
 
 async function fetchStaffSlots(date: string, durationMinutes: number): Promise<StaffAvailabilitySlot[]> {
-  const response = await fetch(`/api/admin/availability/optimized?date=${encodeURIComponent(date)}&duration=${durationMinutes}`);
-  const result = await response.json();
-  if (!response.ok || !result.ok) throw new Error(result.message || "Impossible de charger les disponibilités");
+  const response = await fetch(`${import.meta.env.BASE_URL}api/admin/availability/optimized?date=${encodeURIComponent(date)}&duration=${durationMinutes}`, {
+    credentials: "same-origin",
+  });
+  const result = await readStaffBookingResponse<{slots: StaffAvailabilitySlot[]}>(
+    response, "Impossible de charger les disponibilités. Réessayez.",
+  );
+  if (!Array.isArray(result.slots)) throw new Error("Réponse de disponibilités invalide. Réessayez.");
   return result.slots;
 }
 
@@ -73,14 +78,13 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
   const availableBays = staffAvailableBays(slotsQuery.data || [], selectedTime || undefined);
   const create = useMutation({
     mutationFn: async () => {
-      const response = await fetch("/api/admin/bookings", {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/admin/bookings`, {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date, time, duration, bayType, players: Number(players), name, email, phone, notes }),
       });
-      const result = await response.json();
-      if (!response.ok || !result.ok) throw Object.assign(new Error(result.message || "Impossible de créer la réservation"), { status: response.status });
-      return result;
+      return readStaffBookingResponse(response, "Impossible de créer la réservation");
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["adminBookings"] });
@@ -102,8 +106,14 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedTime || !duration) return;
+    if (!selectedTime || !duration || sessionExpired) return;
     create.mutate();
+  };
+  const sessionExpired = isStaffSessionExpired(slotsQuery.error) || isStaffSessionExpired(create.error);
+  const retryAfterLogin = async () => {
+    create.reset();
+    const refreshed = await slotsQuery.refetch();
+    if (refreshed.isSuccess) queryClient.invalidateQueries({ queryKey: ["session"] });
   };
 
   return (
@@ -170,6 +180,21 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
               <p className="text-xs text-muted-foreground" role="status">
                 {!duration ? "Choisissez d'abord une durée." : slotsQuery.isFetching ? "Chargement des heures disponibles..." : slotsQuery.isError ? `Erreur : ${slotsQuery.error.message}` : availableTimes.length === 0 ? "Aucune heure disponible pour cette baie." : !selectedTime && time ? "L'heure choisie n'est plus disponible." : `${availableTimes.length} heure${availableTimes.length > 1 ? "s" : ""} disponible${availableTimes.length > 1 ? "s" : ""}`}
               </p>
+              {sessionExpired && (
+                <div role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm space-y-2" data-testid="staff-session-expired">
+                  <p>Ce refus concerne votre connexion, pas la date ni les heures d’ouverture. Vos champs sont conservés ici.</p>
+                  <p>Reconnectez-vous dans le nouvel onglet, puis revenez à ce formulaire.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button asChild size="sm" variant="outline" className="min-h-11 h-auto whitespace-normal max-w-full">
+                      <a href={`${import.meta.env.BASE_URL}login`} target="_blank" rel="noopener noreferrer">Se reconnecter</a>
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="min-h-11 h-auto whitespace-normal max-w-full"
+                      onClick={() => void retryAfterLogin()} disabled={slotsQuery.isFetching}>
+                      Recharger les heures
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="staff-duration">Durée</Label>
@@ -218,7 +243,7 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={create.isPending}>Annuler</Button>
-            <Button type="submit" disabled={create.isPending || !duration || !selectedTime || !bayType}>{create.isPending ? "Enregistrement..." : "Ajouter la réservation"}</Button>
+            <Button type="submit" disabled={create.isPending || sessionExpired || !duration || !selectedTime || !bayType}>{create.isPending ? "Enregistrement..." : "Ajouter la réservation"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

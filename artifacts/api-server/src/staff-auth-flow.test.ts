@@ -46,6 +46,18 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
   const admin = {id:"fixture-admin",username:"fixture",passwordHash:await bcrypt.hash("fixture-password",4),role:"admin",createdAt:new Date()};
   storage.getAdminByUsername = async name => name === admin.username ? admin : undefined;
   storage.getAdminById = async id => id === admin.id ? admin : undefined;
+  // Availability reads only isolated fixtures, never the real bookings database.
+  const { pool } = await import("@workspace/db");
+  pool.query = (async () => ({rows:[],rowCount:0})) as unknown as typeof pool.query;
+  pool.connect = (async () => ({
+    query: async (text: string) => ({rows:text.includes("pg_try_advisory_xact_lock")?[{locked:true}]:[]}),
+    release() {},
+  })) as unknown as typeof pool.connect;
+  storage.getBookingsByDateRange = async () => [];
+  storage.getScheduleForDay = async dayOfWeek => ({
+    id:String(dayOfWeek+1),dayOfWeek,openHour:8,openMinute:0,lastBookingHour:22,lastBookingMinute:0,
+    closeHour:26,closeMinute:0,updatedAt:new Date(),
+  });
   const { initializedApp } = await import("./bootstrap");
   const server = createServer(await initializedApp());
   await new Promise<void>(resolve => server.listen(0,"127.0.0.1",resolve));
@@ -71,9 +83,29 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
       const reload = await fetch(base+"/api/auth/session",{headers:{...headers,cookie}});
       assert.equal((await reload.json() as {authenticated:boolean}).authenticated,true);
     }
+    // The year is not an authorization boundary: all sales durations work in 2027.
+    for (const date of ["2026-12-18","2027-01-15","2027-04-30","2027-12-31"]) {
+      for (const duration of [30,60,120,180,240]) {
+        const slots=await fetch(`${base}/api/admin/availability/optimized?date=${date}&duration=${duration}`,{headers:{...headers,cookie}});
+        assert.equal(slots.status,200,`${date} / ${duration}`);
+        const data=await slots.json() as {ok:boolean;slots:unknown[];meta:{date:string}};
+        assert.equal(data.ok,true);assert.equal(data.meta.date,date);assert.ok(data.slots.length>0);
+      }
+    }
+    for(const row of records.values()) row.expires=new Date(0);
+    for(const date of ["2026-12-18","2027-01-15"]){
+      const expired=await fetch(`${base}/api/admin/availability/optimized?date=${date}&duration=60`,{headers:{...headers,cookie}});
+      assert.equal(expired.status,401);
+      assert.equal((await expired.json() as {message:string}).message,"Non autorisé");
+    }
+    const renewed=await login("fixture-password");
+    assert.equal(renewed.status,200);
+    const renewedCookie=renewed.headers.get("set-cookie")!.split(";")[0];
+    const future=await fetch(base+"/api/admin/availability/optimized?date=2027-01-15&duration=60",{headers:{...headers,cookie:renewedCookie}});
+    assert.equal(future.status,200);
     const rejected = await fetch(base+"/api/auth/login",{method:"POST",headers:{...headers,Origin:"https://other.invalid"},body:"{}"});
     assert.equal(rejected.status,403);
-    assert.equal((await fetch(base+"/api/auth/logout",{method:"POST",headers:{...headers,cookie}})).status,200);
-    assert.equal((await (await fetch(base+"/api/auth/session",{headers:{...headers,cookie}})).json() as {authenticated:boolean}).authenticated,false);
+    assert.equal((await fetch(base+"/api/auth/logout",{method:"POST",headers:{...headers,cookie:renewedCookie}})).status,200);
+    assert.equal((await (await fetch(base+"/api/auth/session",{headers:{...headers,cookie:renewedCookie}})).json() as {authenticated:boolean}).authenticated,false);
   } finally { await new Promise<void>(resolve => server.close(()=>resolve())); }
 });

@@ -24,3 +24,4 @@
 - [Dependency scan coverage](dependency-scan-coverage.md) — a clean package-manager audit can still miss advisories; verify independently across archived lockfiles too.
 - [Vercel source assets](vercel-source-assets.md) — Vercel Git builds cannot rely on globally ignored attached_assets; keep imported product images in tracked artifact source.
 - [Durées commerciales](booking-duration-policy.md) — ajouter 30 min à 1–4 h, public/admin/ligues ; aucun prix pour 30 min tant que le client ne l’a pas fixé.
+- [Reconnexion du personnel](staff-session-recovery.md) — conserver le brouillon en mémoire lors d’une reconnexion, sans désactiver la protection admin.
