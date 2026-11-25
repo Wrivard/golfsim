@@ -175,3 +175,17 @@ mtime_ms = 1792755812673
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3ca1e4fa-65c1-4771-b29d-9d837333c664/2ac0ff3a-dc41-4323-84b1-c071c7ca2704/f0416c2e-4229-4bc5-925a-f818d923a817"
 storage_version_token = "1793369046345821"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "VI3oMYKD_0dTWujxjuDvO"
+uri = "file://generated-artifacts/admin-formulaire-date-duree.png"
+type = "image"
+title = "Nouveau formulaire de réservation admin"
+description = "Capture du formulaire modifié : Date et Durée côte à côte, puis Heure et Baie. Aperçu avec disponibilités de démonstration, sans coordonnées de client."
+logical_id = "d8a655a4-bfef-4e33-8880-0fcf8ff76de8"
+content_hash = "sha256:2714e0298e6eda6f3d4a9adb203df53610bdaa82f3778be94f7eeb859542ddfa"
+size = 84492
+mtime_ms = 1795618926212
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3ca1e4fa-65c1-4771-b29d-9d837333c664/d8a655a4-bfef-4e33-8880-0fcf8ff76de8/db1e24d5-e287-454e-8226-e6b347c76782"
+storage_version_token = "1795618973263331"
+content_type = "image/png"
