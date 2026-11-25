@@ -125,13 +125,25 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
             ? "Nouvelle réservation : ajustez d'abord une date, une heure ou une baie disponible. L'original reste inchangé et aucun paiement n'est copié."
             : prefill.bayType && prefill.time
               ? "La date, l'heure et la baie sont préremplies depuis le calendrier. Vous pouvez les modifier."
-              : "Choisissez une heure libre, puis une baie disponible pour ce créneau."}</DialogDescription>
+              : "Choisissez la date et la durée, puis une heure libre et une baie disponible."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="staff-date">Date</Label>
               <Input id="staff-date" type="date" required value={date} onChange={e => setDate(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="staff-duration">Durée</Label>
+              <Select value={duration} onValueChange={setDuration}>
+                <SelectTrigger id="staff-duration" aria-label="Durée" data-testid="select-staff-duration"><SelectValue placeholder="Choisir une durée" /></SelectTrigger>
+                <SelectContent>{BOOKING_DURATIONS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
+              </Select>
+              {originalOutsideCatalog && (
+                <p className="text-xs text-amber-800" role="note" data-testid="text-duplicate-duration-note">
+                  Durée d'origine : {formatDuration(prefill.duration!)} (hors catalogue). Choisissez une durée offerte.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="staff-time">Heure</Label>
@@ -194,18 +206,6 @@ export default function CreateBookingDialog({ prefill, onClose }: { prefill: Boo
                     </Button>
                   </div>
                 </div>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="staff-duration">Durée</Label>
-              <Select value={duration} onValueChange={setDuration}>
-                <SelectTrigger id="staff-duration" aria-label="Durée" data-testid="select-staff-duration"><SelectValue placeholder="Choisir une durée" /></SelectTrigger>
-                <SelectContent>{BOOKING_DURATIONS.map(d => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}</SelectContent>
-              </Select>
-              {originalOutsideCatalog && (
-                <p className="text-xs text-amber-800" role="note" data-testid="text-duplicate-duration-note">
-                  Durée d'origine : {formatDuration(prefill.duration!)} (hors catalogue). Choisissez une durée offerte.
-                </p>
               )}
             </div>
             <div className="space-y-2">
