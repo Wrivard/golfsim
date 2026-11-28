@@ -15,6 +15,12 @@ Do not treat Vercel environment-list values as plaintext, even with a decrypt qu
 
 **How to apply:** Use list results only for metadata. When an authorized runtime check requires a credential, use the documented per-variable retrieval endpoint inside the authenticated runtime and consume it there; return only sanitized diagnostic results. Sensitive variables may not be retrievable.
 
+Treat an omitted value for a Vercel `sensitive` variable as unreadable, not disabled.
+
+**Why:** Even the per-variable endpoint can return HTTP 200 without a `value` field for this type. Comparing that missing field with `"true"` would falsely diagnose a configuration problem.
+
+**How to apply:** Report the value as unknown, preserve the existing setting, and distinguish configuration metadata from verification through the authenticated application. Do not bypass authentication to resolve the uncertainty.
+
 Preserve Preview when changing a production setting shared across environment targets.
 
 **Why:** A public-origin variable can be stored as sensitive and shared between Production and Preview; replacing its value in place would also change Preview.
