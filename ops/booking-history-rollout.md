@@ -2,9 +2,15 @@
 
 ## État livré
 
-Le code et la migration additive sont prêts. **La migration n’a pas été appliquée
-à Neon et aucune publication Vercel n’a été déclenchée pendant cet audit.**
-`BOOKING_HISTORY_ENABLED` est désactivé par défaut. L’admin indique alors
+La migration additive a été appliquée à Neon le 27 novembre 2026 après accord
+explicite et vérification de la cible Vercel de production. La table privée,
+ses index, ses contraintes et le refus des UPDATE/DELETE/TRUNCATE ont été
+vérifiés. L’entrée temporaire de vérification a été annulée : le journal est vide.
+Aucune réservation existante ni variable d’environnement n’a été modifiée ;
+aucun push ou déploiement n’a été effectué lors de cette opération.
+
+`BOOKING_HISTORY_ENABLED` est désactivé par défaut. Pour activer le code livré,
+vérifier que cette variable vaut exactement `true` sur Vercel. L’admin indique sinon
 « Historique non activé », pas « aucune action n’a eu lieu ».
 
 ## Accord requis avant chaque changement de production
