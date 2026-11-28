@@ -7,6 +7,11 @@
  */
 
 export * from './availabilityClosure';
+export * from './bookingHistoryEvent';
+export * from './bookingHistoryEventAction';
+export * from './bookingHistoryEventOrigin';
+export * from './bookingHistoryPage';
+export * from './bookingHistorySnapshot';
 export * from './bookingSeriesDeletion';
 export * from './bookingSeriesDeletionResult';
 export * from './bookingSeriesPreview';
@@ -29,6 +34,8 @@ export * from './createPublicBooking201';
 export * from './emailContact';
 export * from './emailContactList';
 export * from './exportEmailContactsParams';
+export * from './getBookingHistoryAction';
+export * from './getBookingHistoryParams';
 export * from './getBookingProtection200';
 export * from './getStaffAvailability200';
 export * from './getStaffAvailability200SlotsItem';

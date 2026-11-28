@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  BookingHistoryPage,
   BookingSeriesDeletion,
   BookingSeriesDeletionResult,
   BookingSeriesPreview,
@@ -35,6 +36,7 @@ import type {
   CreatePublicBooking201,
   EmailContactList,
   ExportEmailContactsParams,
+  GetBookingHistoryParams,
   GetBookingProtection200,
   GetStaffAvailability200,
   GetStaffAvailabilityParams,
@@ -74,6 +76,84 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetBookingHistoryUrl = (params?: GetBookingHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/booking-history?${stringifiedParams}` : `/api/admin/booking-history`
+}
+
+export const getBookingHistory = async (params?: GetBookingHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<BookingHistoryPage> => {
+
+  return customFetch<BookingHistoryPage>(getGetBookingHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBookingHistoryQueryKey = (params?: GetBookingHistoryParams,) => {
+    return [
+    `/api/admin/booking-history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetBookingHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getBookingHistory>>, TError = ErrorType<void>>(params?: GetBookingHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBookingHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBookingHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBookingHistory>>> = ({ signal }) => getBookingHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBookingHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetBookingHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getBookingHistory>>>
+export type GetBookingHistoryQueryError = ErrorType<void>
+
+
+
+export function useGetBookingHistory<TData = Awaited<ReturnType<typeof getBookingHistory>>, TError = ErrorType<void>>(
+ params?: GetBookingHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getBookingHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetBookingHistoryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetStaffAvailabilityUrl = (params: GetStaffAvailabilityParams,) => {
   const normalizedParams = new URLSearchParams();

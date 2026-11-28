@@ -5,6 +5,77 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+/**
+ * @nullable
+ */
+export type BookingHistorySnapshot = {
+  /** @nullable */
+  date: string | null;
+  /** @nullable */
+  time: string | null;
+  /** @nullable */
+  duration: string | null;
+  /** @nullable */
+  bayType: string | null;
+  /** @nullable */
+  players: number | null;
+} | null;
+
+export type BookingHistoryEventAction = typeof BookingHistoryEventAction[keyof typeof BookingHistoryEventAction];
+
+
+export const BookingHistoryEventAction = {
+  pending: 'pending',
+  created: 'created',
+  updated: 'updated',
+  deleted: 'deleted',
+  imported: 'imported',
+  compensated: 'compensated',
+  failed: 'failed',
+} as const;
+
+export type BookingHistoryEventOrigin = typeof BookingHistoryEventOrigin[keyof typeof BookingHistoryEventOrigin];
+
+
+export const BookingHistoryEventOrigin = {
+  public: 'public',
+  staff: 'staff',
+  league: 'league',
+  calendar: 'calendar',
+  system: 'system',
+} as const;
+
+export interface BookingHistoryEvent {
+  id: string;
+  /** @nullable */
+  bookingId: string | null;
+  /** @nullable */
+  googleEventId: string | null;
+  occurredAt: string;
+  action: BookingHistoryEventAction;
+  origin: BookingHistoryEventOrigin;
+  /** @nullable */
+  actorId: string | null;
+  /** @nullable */
+  actorLabel: string | null;
+  correlationId: string;
+  sourceRef: string;
+  before: BookingHistorySnapshot | null;
+  after: BookingHistorySnapshot | null;
+  /** @nullable */
+  reason: string | null;
+}
+
+export interface BookingHistoryPage {
+  ok: boolean;
+  enabled: boolean;
+  events: BookingHistoryEvent[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface SuccessResult {
   ok: boolean;
 }
@@ -336,6 +407,36 @@ export interface BookingUpdateResult {
 export interface HealthStatus {
   status: string;
 }
+
+export type GetBookingHistoryParams = {
+/**
+ * @minimum 1
+ * @maximum 100000
+ */
+page?: number;
+action?: GetBookingHistoryAction;
+from?: string;
+to?: string;
+bookingDate?: string;
+/**
+ * @maxLength 100
+ */
+bookingId?: string;
+};
+
+export type GetBookingHistoryAction = typeof GetBookingHistoryAction[keyof typeof GetBookingHistoryAction];
+
+
+export const GetBookingHistoryAction = {
+  all: 'all',
+  pending: 'pending',
+  created: 'created',
+  updated: 'updated',
+  deleted: 'deleted',
+  imported: 'imported',
+  compensated: 'compensated',
+  failed: 'failed',
+} as const;
 
 export type GetStaffAvailabilityParams = {
 date: string;

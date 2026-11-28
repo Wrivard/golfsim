@@ -9,11 +9,12 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Settings, LogOut, Calendar, Save, CheckCircle2, XCircle, Unlink, Trash2, Users, DollarSign, CalendarDays, TrendingUp, ExternalLink, Search, Filter, RefreshCw, ChevronDown, Clock, Archive, LayoutGrid, List } from "lucide-react";
+import { Loader2, Settings, LogOut, Calendar, Save, CheckCircle2, XCircle, Unlink, Trash2, Users, DollarSign, CalendarDays, TrendingUp, ExternalLink, Search, Filter, RefreshCw, ChevronDown, Clock, Archive, LayoutGrid, List, History } from "lucide-react";
 import CalendarView, { BookingModal, type Booking } from "@/components/admin/CalendarView";
 import CreateBookingDialog, { type BookingPrefill } from "@/components/admin/CreateBookingDialog";
 import AvailabilityManager from "@/components/admin/AvailabilityManager";
 import EmailContactBank from "@/components/admin/EmailContactBank";
+import BookingHistory from "@/components/admin/BookingHistory";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { format, isAfter } from "date-fns";
 import { fr } from "date-fns/locale";
@@ -161,7 +162,7 @@ export default function Admin() {
   const [filterBay, setFilterBay] = useState("all");
   const [filterPeriod, setFilterPeriod] = useState("upcoming");
   const [showArchived, setShowArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
+  const [viewMode, setViewMode] = useState<"calendar" | "list" | "history">("calendar");
   const [listBooking, setListBooking] = useState<Booking | null>(null);
   const [listDuplicate, setListDuplicate] = useState<BookingPrefill | null>(null);
   const [debugMode, setDebugMode] = useState(false);
@@ -274,8 +275,9 @@ export default function Admin() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["calendarConnection"] });
       toast({ 
-        title: "Synchronisation terminée", 
-        description: `${data.imported} importée(s), ${data.updated || 0} mise(s) à jour, ${data.deleted || 0} supprimée(s), ${data.skipped} ignorée(s)${data.errors > 0 ? `, ${data.errors} erreur(s)` : ''}` 
+        title: data.errors > 0 ? "Synchronisation incomplète" : "Synchronisation terminée",
+        description: `${data.imported} importée(s), ${data.updated || 0} mise(s) à jour, ${data.deleted || 0} supprimée(s), ${data.skipped} ignorée(s)${data.errors > 0 ? `, ${data.errors} erreur(s). Certaines opérations restent à vérifier ; consultez l’historique.` : ''}`,
+        variant: data.errors > 0 ? "destructive" : "default",
       });
       queryClient.invalidateQueries({ queryKey: ["adminBookings"] });
     },
@@ -536,7 +538,19 @@ export default function Admin() {
             <List className="w-4 h-4 mr-1.5" />
             Liste
           </Button>
+          <Button
+            variant={viewMode === "history" ? "default" : "ghost"}
+            size="sm"
+            onClick={() => setViewMode("history")}
+            className={viewMode === "history" ? "bg-[#2B5734] hover:bg-[#2B5734]/90 text-white" : "text-muted-foreground"}
+            data-testid="button-view-history"
+          >
+            <History className="w-4 h-4 mr-1.5" />
+            Historique
+          </Button>
         </div>
+
+        {viewMode === "history" && <BookingHistory />}
 
         {viewMode === "calendar" && (
           <CalendarView

@@ -8,6 +8,60 @@
 import * as zod from 'zod';
 
 
+export const getBookingHistoryQueryPageDefault = 1;
+export const getBookingHistoryQueryPageMax = 100000;
+
+export const getBookingHistoryQueryActionDefault = `all`;
+export const getBookingHistoryQueryBookingIdMax = 100;
+
+
+
+export const GetBookingHistoryQueryParams = zod.object({
+  "page": zod.coerce.number().int().min(1).max(getBookingHistoryQueryPageMax).default(getBookingHistoryQueryPageDefault),
+  "action": zod.enum(['all', 'pending', 'created', 'updated', 'deleted', 'imported', 'compensated', 'failed']).default(getBookingHistoryQueryActionDefault),
+  "from": zod.coerce.string().optional(),
+  "to": zod.coerce.string().optional(),
+  "bookingDate": zod.coerce.string().optional(),
+  "bookingId": zod.coerce.string().max(getBookingHistoryQueryBookingIdMax).optional()
+})
+
+export const GetBookingHistoryResponse = zod.object({
+  "ok": zod.boolean(),
+  "enabled": zod.boolean(),
+  "events": zod.array(zod.object({
+  "id": zod.string(),
+  "bookingId": zod.string().nullable(),
+  "googleEventId": zod.string().nullable(),
+  "occurredAt": zod.string(),
+  "action": zod.enum(['pending', 'created', 'updated', 'deleted', 'imported', 'compensated', 'failed']),
+  "origin": zod.enum(['public', 'staff', 'league', 'calendar', 'system']),
+  "actorId": zod.string().nullable(),
+  "actorLabel": zod.string().nullable(),
+  "correlationId": zod.string(),
+  "sourceRef": zod.string(),
+  "before": zod.object({
+  "date": zod.string().nullable(),
+  "time": zod.string().nullable(),
+  "duration": zod.string().nullable(),
+  "bayType": zod.string().nullable(),
+  "players": zod.number().int().nullable()
+}).nullable(),
+  "after": zod.object({
+  "date": zod.string().nullable(),
+  "time": zod.string().nullable(),
+  "duration": zod.string().nullable(),
+  "bayType": zod.string().nullable(),
+  "players": zod.number().int().nullable()
+}).nullable(),
+  "reason": zod.string().nullable()
+})),
+  "page": zod.number().int(),
+  "pageSize": zod.number().int(),
+  "total": zod.number().int(),
+  "totalPages": zod.number().int()
+})
+
+
 export const GetStaffAvailabilityQueryParams = zod.object({
   "date": zod.date(),
   "duration": zod.union([zod.literal(30),zod.literal(60),zod.literal(120),zod.literal(180),zod.literal(240)])

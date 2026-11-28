@@ -17,7 +17,7 @@ const stepTitles: Record<number, string> = {
   1: "Sélectionnez la durée de votre session",
   2: "Sélectionnez un créneau",
   3: "Vos coordonnées",
-  4: "Confirmation",
+  4: "Vérifiez votre réservation",
 };
 
 export default function BookingPage() {

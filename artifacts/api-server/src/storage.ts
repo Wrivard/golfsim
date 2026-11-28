@@ -10,6 +10,7 @@ import { eq, and, gte, lt, sql } from "drizzle-orm";
 import { bookingSourceFilter, tagBooking } from "./calendar-source";
 import { recordContact } from "./email-contacts";
 import { normalizeOperatingSchedule } from "@workspace/booking-domain";
+import { writeBookingAudit } from "./booking-audit";
 type StoredBookingInput = InsertBooking & { calendarEventId?: string | null };
 
 export interface IStorage {
@@ -61,6 +62,7 @@ export class DatabaseStorage implements IStorage {
     return db.transaction(async tx => {
       const [booking] = await tx.insert(bookings).values(insertBooking).returning();
       await tagBooking(tx, booking.id);
+      await writeBookingAudit(tx, "imported", null, booking);
       return booking;
     });
   }
@@ -93,10 +95,14 @@ export class DatabaseStorage implements IStorage {
 
   async updateBookingCalendarEventId(id: string, calendarEventId: string, contact?: { source: "site" | "personnel"; granted: boolean }): Promise<void> {
     await db.transaction(async tx => {
+      const [before] = await tx.select().from(bookings)
+        .where(and(eq(bookings.id, id), await bookingSourceFilter())).for("update");
+      if (!before) throw new Error("Booking no longer belongs to the active calendar.");
       const [updated] = await tx.update(bookings).set({ calendarEventId })
         .where(and(eq(bookings.id, id), await bookingSourceFilter())).returning();
       if (!updated) throw new Error("Booking no longer belongs to the active calendar.");
       if (contact) await recordContact(tx, updated, contact.source, contact.granted);
+      if (before.calendarEventId !== calendarEventId) await writeBookingAudit(tx, before.calendarEventId ? "updated" : "created", before, updated);
     });
   }
 
@@ -106,13 +112,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateBookingByCalendarEventId(calendarEventId: string, updates: Partial<InsertBooking>): Promise<Booking | undefined> {
-    const [updated] = await db.update(bookings).set(updates).where(and(eq(bookings.calendarEventId, calendarEventId), await bookingSourceFilter())).returning();
-    return updated;
+    return db.transaction(async tx => {
+      const scope = and(eq(bookings.calendarEventId, calendarEventId), await bookingSourceFilter());
+      const [before] = await tx.select().from(bookings).where(scope).for("update");
+      if (!before) return undefined;
+      const [updated] = await tx.update(bookings).set(updates).where(scope).returning();
+      await writeBookingAudit(tx, "updated", before, updated);
+      return updated;
+    });
   }
 
   async updateBooking(id: string, updates: Partial<InsertBooking>): Promise<Booking | undefined> {
-    const [updated] = await db.update(bookings).set(updates).where(and(eq(bookings.id, id), await bookingSourceFilter())).returning();
-    return updated;
+    return db.transaction(async tx => {
+      const scope = and(eq(bookings.id, id), await bookingSourceFilter());
+      const [before] = await tx.select().from(bookings).where(scope).for("update");
+      if (!before) return undefined;
+      const [updated] = await tx.update(bookings).set(updates).where(scope).returning();
+      await writeBookingAudit(tx, "updated", before, updated);
+      return updated;
+    });
   }
 
   async updateBookingWithConflictCheck(
@@ -149,12 +167,16 @@ export class DatabaseStorage implements IStorage {
       const [updated] = await tx.update(bookings).set(updates).where(eq(bookings.id,id)).returning();
       // Editing contact details does not grant (or restore) marketing consent.
       if (updated) await recordContact(tx, updated, "personnel", false);
+      if (updated) await writeBookingAudit(tx, "updated", current, updated);
       return { booking:updated, conflict:false };
     });
   }
 
   async deleteBooking(id: string): Promise<void> {
-    await db.delete(bookings).where(and(eq(bookings.id, id), await bookingSourceFilter()));
+    await db.transaction(async tx => {
+      const [deleted] = await tx.delete(bookings).where(and(eq(bookings.id, id), await bookingSourceFilter())).returning();
+      if (deleted) await writeBookingAudit(tx, "deleted", deleted, null);
+    });
   }
 
   async createBookingWithConflictCheck(
@@ -195,6 +217,7 @@ export class DatabaseStorage implements IStorage {
       try {
         const [booking] = await tx.insert(bookings).values(insertBooking).returning();
         await tagBooking(tx, booking.id);
+        await writeBookingAudit(tx, insertBooking.calendarEventId ? "imported" : "pending", null, booking);
         return { booking, conflict: false };
       } catch (error: any) {
         if (error?.code === '23505') {

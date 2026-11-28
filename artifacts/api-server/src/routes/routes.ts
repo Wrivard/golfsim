@@ -40,6 +40,7 @@ import { closureInput, getClosuresForDate, closureOccupancy, isClosed, listClosu
 import { listContacts, csvContacts, withdrawConsent, withdrawContact, contactUnsubscribeLink } from "../email-contacts";
 import { historicalContactPreview, importHistoricalContacts } from "../email-backfill";
 import { isPastTorontoSlot } from "../calendar-time";
+import { historyQuery, listBookingHistory, recordAuditFailure } from "../booking-audit";
 
 declare module "express-session" {
   interface SessionData {
@@ -292,6 +293,16 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching bookings:", error);
       return res.status(500).json({ ok: false, message: "Erreur lors de la récupération des réservations" });
+    }
+  });
+
+  app.get("/api/admin/booking-history", requireAdmin, async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const input = historyQuery.safeParse(req.query);
+    if (!input.success) return res.status(400).json({ ok: false, message: "Filtres d’historique invalides." });
+    try { return res.json(await listBookingHistory(input.data)); }
+    catch {
+      return res.status(503).json({ ok: false, message: "Historique indisponible. Vérifiez son activation et la connexion à la base." });
     }
   });
 
@@ -653,6 +664,10 @@ export async function registerRoutes(
       const requested = all.filter(b=>input.data.ids.includes(b.id));
       if (requested.some(b=>seriesId(b.notes)!==String(req.params.seriesId).toLowerCase())) return res.status(409).json({message:"Une réservation ne fait pas partie de cette série."});
       const result = await deleteSeriesChunk(requested, deleteCalendarEvent, id=>storage.deleteBooking(id));
+      if (!result.complete) {
+        const remaining = requested.find(b => !result.deletedIds.includes(b.id));
+        await recordAuditFailure(remaining?.id ?? null, "Suppression de série interrompue", remaining);
+      }
       // Already absent IDs are idempotently complete; never touch another source.
       const absent = input.data.ids.filter(id=>!all.some(b=>b.id===id));
       return res.json({...result,deletedIds:[...result.deletedIds,...absent]});
@@ -674,7 +689,13 @@ export async function registerRoutes(
         try {
           await deleteCalendarEvent(booking.calendarEventId);
         } catch (calendarError) {
-          console.error("Failed to delete calendar event:", calendarError);
+          const failure = calendarError as { code?: unknown; response?: { status?: number } };
+          if (![404, 410].includes(Number(failure.response?.status ?? failure.code))) {
+            return res.status(503).json({
+              ok: false,
+              message: "La suppression n’a pas été confirmée par Google. La réservation est conservée ; vérifiez le calendrier avant de réessayer.",
+            });
+          }
         }
       }
       

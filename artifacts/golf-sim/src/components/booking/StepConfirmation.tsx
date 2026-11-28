@@ -25,7 +25,7 @@ async function createBooking(data: {
   players: number;
   notes?: string;
   marketingConsent?: boolean;
-}): Promise<{ reservation: { bayType: string }; emailStatus?: "accepted" | "unavailable" }> {
+}): Promise<{ reservation: { id: string; bayType: string }; emailStatus?: "accepted" | "unavailable" }> {
   const { bookingToken, ...body } = data;
   const uncertain = "Impossible de vérifier le résultat de l’enregistrement. Contactez-nous avant de recommencer pour éviter une réservation en double.";
   let response: Response;
@@ -43,8 +43,8 @@ async function createBooking(data: {
     const knownPreWrite = ["TURNSTILE_INVALID", "TURNSTILE_UNAVAILABLE", "TURNSTILE_CONFIGURATION"].includes(result.code);
     throw Object.assign(new Error(response.status >= 500 && !knownPreWrite ? uncertain : (result.message || "Erreur lors de la réservation")), { status: response.status, code: result.code });
   }
-  if (typeof result.reservation?.bayType !== "string") {
-    throw new Error("La réservation a été créée, mais la baie confirmée n'a pas été retournée. Veuillez nous contacter avant de réessayer.");
+  if (typeof result.reservation?.bayType !== "string" || typeof result.reservation?.id !== "string" || !result.reservation.id) {
+    throw new Error("Le serveur n’a pas retourné une confirmation complète. Contactez-nous avant de réessayer pour éviter un doublon.");
   }
   return result;
 }
@@ -62,6 +62,7 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
     userDetails, 
     reset,
     isConfirmed,
+    confirmationId,
     confirmBay,
     setStep,
     setIsSubmitting,
@@ -76,7 +77,7 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
   const bookingMutation = useMutation({
     mutationFn: createBooking,
     onSuccess: (result, request) => {
-      confirmBay(request.bayType, result.reservation.bayType);
+      confirmBay(request.bayType, result.reservation.bayType, result.reservation.id);
       setIsSubmitting(false);
       for (const key of ["adminBookings", "availability", "optimized-slots", "staff-availability"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
@@ -131,6 +132,11 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
           <Check className="w-10 h-10 text-primary" />
         </div>
         <h2 className="text-3xl font-heading font-bold text-foreground mb-4 uppercase">Réservation Confirmée !</h2>
+        {confirmationId && (
+          <p className="text-sm text-foreground mb-4 break-all" data-testid="booking-confirmation-reference">
+            Référence de réservation : <strong className="select-all">{confirmationId}</strong>
+          </p>
+        )}
         <p className="text-muted-foreground max-w-sm mx-auto mb-8">
           {bookingMutation.data?.emailStatus === "accepted"
             ? <>Une confirmation vous est envoyée à <strong>{userDetails?.email}</strong>. Pensez à vérifier vos indésirables.</>
@@ -171,6 +177,11 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
 
   return (
     <div className="max-w-md mx-auto space-y-8">
+      <div role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" data-testid="booking-not-yet-confirmed">
+        <strong>Votre réservation n’est pas encore enregistrée.</strong>{" "}
+        Vérifiez les détails, puis appuyez sur « Confirmer la réservation » ci-dessous.
+        Attendez ensuite l’écran « Réservation confirmée ! » et sa référence.
+      </div>
       <div className="bg-[#EAE6D9]/30 rounded-xl p-6 border border-foreground/10 space-y-5">
         <div className="flex items-start gap-4">
           <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -264,7 +275,7 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
             </>
           ) : (
             <>
-              Confirmer <ArrowRight className="ml-2 w-5 h-5" />
+              Confirmer la réservation <ArrowRight className="ml-2 w-5 h-5 shrink-0" />
             </>
           )}
         </Button>

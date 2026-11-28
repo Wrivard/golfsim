@@ -189,3 +189,31 @@ mtime_ms = 1795618926212
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3ca1e4fa-65c1-4771-b29d-9d837333c664/d8a655a4-bfef-4e33-8880-0fcf8ff76de8/db1e24d5-e287-454e-8226-e6b347c76782"
 storage_version_token = "1795618973263331"
 content_type = "image/png"
+
+[[outputs]]
+id = "RwbA4KBwGSRJuAdPVJ2qn"
+uri = "file://.local/outputs/booking-audit-report.html"
+type = "html"
+title = "Audit des réservations — constats, limites et réponse proposée"
+description = "Rapport privé : recherches réelles en lecture seule, trois défauts reproduits et corrigés, tests et activation restant à autoriser. Sans coordonnées client."
+logical_id = "36f3dda2-8326-4732-b41d-4b82105e0a86"
+content_hash = "sha256:3f6ce19e86e5ed1c6259abe08be2399d4e24d77e2e3c3a6cd3982c9d7b51ae06"
+size = 10851
+mtime_ms = 1795826306653
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3ca1e4fa-65c1-4771-b29d-9d837333c664/36f3dda2-8326-4732-b41d-4b82105e0a86/4d05272f-31ad-4df4-9b24-f9c170c86706"
+storage_version_token = "1795826428867446"
+content_type = "text/html"
+
+[[outputs]]
+id = "PYOSk3DrpuhAYsgRq4I_-"
+uri = "file://generated-artifacts/calendar-ui-tools/history-1366x768.png"
+type = "image"
+title = "Nouvel historique admin — aperçu fictif"
+description = "Capture des vrais composants avec données de démonstration. L’historique n’est pas encore activé sur Neon/Vercel."
+logical_id = "786523f1-65a7-4c8a-895f-5ea88335e7bb"
+content_hash = "sha256:b5bebe39fc55499e21b207d9e04b018a1a75b6c25222ef3f40f5b51b159d6e0c"
+size = 124828
+mtime_ms = 1795825475656
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:3ca1e4fa-65c1-4771-b29d-9d837333c664/786523f1-65a7-4c8a-895f-5ea88335e7bb/55e2f73a-7846-4b01-aa2a-e4ecd7f47cb4"
+storage_version_token = "1795826429317332"
+content_type = "image/png"

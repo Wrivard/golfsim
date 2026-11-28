@@ -7,6 +7,8 @@ import { externalCalendarAllowed, previewRuntime, publicOrigin, durableRuntime }
 import { readState, writeState } from "./runtime/state";
 import { torontoSlot } from "./calendar-time";
 import { listCalendarWindow } from "./calendar-pages";
+import { reconcileCalendarWindow } from "./calendar-reconciliation";
+import { withAuditOrigin, recordAuditFailure } from "./booking-audit";
 
 const GOOGLE_CLIENT_ID = previewRuntime() ? process.env.PREVIEW_GOOGLE_CLIENT_ID : process.env.GOOGLE_CLIENT_ID;
 const GOOGLE_CLIENT_SECRET = previewRuntime() ? process.env.PREVIEW_GOOGLE_CLIENT_SECRET : process.env.GOOGLE_CLIENT_SECRET;
@@ -361,7 +363,16 @@ export interface CalendarSyncResult {
 }
 
 export async function syncCalendarToDatabase(until?: Date): Promise<CalendarSyncResult> {
-  return withCalendarSource(() => syncActiveCalendar(until), true);
+  return withCalendarSource(() => withAuditOrigin("calendar", async () => {
+    try {
+      const result = await syncActiveCalendar(until);
+      if (result.errors) await recordAuditFailure(null, `Synchronisation incomplète : ${result.errors} vérification(s) en échec`);
+      return result;
+    } catch (error) {
+      await recordAuditFailure(null, "Synchronisation Google interrompue");
+      throw error;
+    }
+  }), true);
 }
 
 async function syncActiveCalendar(until?: Date): Promise<CalendarSyncResult> {
@@ -387,8 +398,11 @@ async function syncActiveCalendar(until?: Date): Promise<CalendarSyncResult> {
   const result: CalendarSyncResult = { imported: 0, updated: 0, deleted: 0, skipped: 0, errors: 0 };
   
   try {
-    const events = await listCalendarWindow(calendar, calendarId, timeMin.toISOString(), timeMax.toISOString());
+    const listed = await listCalendarWindow(calendar, calendarId, timeMin.toISOString(), timeMax.toISOString());
     const existingBookings = await storage.getAllBookings();
+    const reconciliation = await reconcileCalendarWindow(calendar, calendarId, listed, existingBookings, timeMin, timeMax);
+    const events = reconciliation.events;
+    result.errors += reconciliation.errors;
     const calendarBookingsMap = new Map<string, typeof existingBookings[0]>();
     for (const b of existingBookings) {
       if (b.calendarEventId) {
@@ -397,11 +411,9 @@ async function syncActiveCalendar(until?: Date): Promise<CalendarSyncResult> {
     }
 
     const seenCalendarEventIds = new Set<string>();
-    const returnedIds = new Set(events.map(e => e.id));
     for (const booking of existingBookings) {
-      if (booking.calendarEventId && booking.date >= timeMin && booking.date < timeMax
-        && !returnedIds.has(booking.calendarEventId)) {
-        await storage.deleteBooking(booking.id);
+      if (booking.calendarEventId && reconciliation.removed.has(booking.calendarEventId)) {
+        await withAuditOrigin("calendar", () => storage.deleteBooking(booking.id), "Absence Google confirmée par lecture directe (404/410)");
         result.deleted++;
       }
     }
@@ -430,7 +442,7 @@ async function syncActiveCalendar(until?: Date): Promise<CalendarSyncResult> {
       if (isCancelled) {
         if (existingBooking) {
           try {
-            await storage.deleteBooking(existingBooking.id);
+            await withAuditOrigin("calendar", () => storage.deleteBooking(existingBooking.id), "Événement Google annulé");
             result.deleted++;
             console.log(`[Calendar Sync] Deleted booking for cancelled event: ${event.id}`);
           } catch (err) {
@@ -554,14 +566,14 @@ async function syncActiveCalendar(until?: Date): Promise<CalendarSyncResult> {
         const { booking: created, conflict } = await storage.createBookingWithConflictCheck(
           { ...parsed, calendarEventId: event.id },
           (existingBookings) => {
-            const startMinutes = parseTimeStr(parsed.time);
+            const startMinutes = Math.floor(parsed.date.getTime() / 86400000) * 1440 + parseTimeStr(parsed.time);
             const durationMinutes = parseDurationStr(parsed.duration);
             const endMinutes = startMinutes + durationMinutes;
             
             for (const existing of existingBookings) {
               if (existing.bayType !== parsed.bayType) continue;
               
-              const existingStart = parseTimeStr(existing.time);
+              const existingStart = Math.floor(existing.date.getTime() / 86400000) * 1440 + parseTimeStr(existing.time);
               const existingDuration = parseDurationStr(existing.duration);
               const existingEnd = existingStart + existingDuration;
               

@@ -9,15 +9,17 @@ test("confirmBay retains the proposed bay, stores the actual bay, and reset clea
     assert.equal(useBookingStore.getState().assignedBayId, "1");
     assert.equal(useBookingStore.getState().proposedBayId, null);
 
-    useBookingStore.getState().confirmBay("1", "3");
+    useBookingStore.getState().confirmBay("1", "3", "server-booking-reference");
     assert.equal(useBookingStore.getState().assignedBayId, "3");
     assert.equal(useBookingStore.getState().proposedBayId, "1");
     assert.equal(useBookingStore.getState().isConfirmed, true);
+    assert.equal(useBookingStore.getState().confirmationId, "server-booking-reference");
 
     useBookingStore.getState().reset();
     assert.equal(useBookingStore.getState().assignedBayId, null);
     assert.equal(useBookingStore.getState().proposedBayId, null);
     assert.equal(useBookingStore.getState().isConfirmed, false);
+    assert.equal(useBookingStore.getState().confirmationId, null);
     assert.equal(useBookingStore.getState().selectedTimeSlot, null);
   } finally {
     useBookingStore.getState().reset();

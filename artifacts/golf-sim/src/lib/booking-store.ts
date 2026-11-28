@@ -11,6 +11,7 @@ interface BookingStore {
   userDetails: BookingDetails | null;
   isSubmitting: boolean;
   isConfirmed: boolean;
+  confirmationId: string | null;
   
   simulators: Simulator[];
   bookings: Booking[];
@@ -25,7 +26,7 @@ interface BookingStore {
   setIsLoadingBookings: (loading: boolean) => void;
   setIsSubmitting: (submitting: boolean) => void;
   setIsConfirmed: (confirmed: boolean) => void;
-  confirmBay: (proposedBayId: string, actualBayId: string) => void;
+  confirmBay: (proposedBayId: string, actualBayId: string, confirmationId?: string) => void;
   reset: () => void;
 }
 
@@ -46,6 +47,7 @@ export const useBookingStore = create<BookingStore>((set) => ({
   userDetails: null,
   isSubmitting: false,
   isConfirmed: false,
+  confirmationId: null,
   
   simulators: SIMULATORS,
   bookings: [],
@@ -60,7 +62,7 @@ export const useBookingStore = create<BookingStore>((set) => ({
   setIsLoadingBookings: (loading) => set({ isLoadingBookings: loading }),
   setIsSubmitting: (submitting) => set({ isSubmitting: submitting }),
   setIsConfirmed: (confirmed) => set({ isConfirmed: confirmed }),
-  confirmBay: (proposedBayId, actualBayId) => set({ proposedBayId, assignedBayId: actualBayId, isConfirmed: true }),
+  confirmBay: (proposedBayId, actualBayId, confirmationId) => set({ proposedBayId, assignedBayId: actualBayId, confirmationId: confirmationId ?? null, isConfirmed: true }),
   
   reset: () => set({
     step: 1,
@@ -71,6 +73,7 @@ export const useBookingStore = create<BookingStore>((set) => ({
     userDetails: null,
     isSubmitting: false,
     isConfirmed: false,
+    confirmationId: null,
     bookings: [],
   })
 }));

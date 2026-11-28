@@ -3,6 +3,7 @@ import { pool } from "./db";
 import { previewRuntime, externalCalendarAllowed } from "./runtime/config";
 import { sql } from "drizzle-orm";
 import type { Express } from "express";
+import { withBookingAuditRequest } from "./booking-audit";
 
 const context = new AsyncLocalStorage<{ syncing?: boolean }>();
 const LOCK = 73401922;
@@ -89,12 +90,13 @@ export function calendarScopedRoutes(app: Express): Express {
       const method = Reflect.get(target, prop);
       if (!["get","post","put","patch","delete"].includes(String(prop))) return typeof method === "function" ? method.bind(target) : method;
       return (path: any, ...handlers: any[]) => {
-        const scoped = typeof path === "string" &&
+        const readOnlyHistory = prop === "get" && path === "/api/admin/booking-history";
+        const scoped = typeof path === "string" && !readOnlyHistory &&
           (/^\/api\/(admin|availability|book|debug)/.test(path) || path === "/oauth/google/callback");
         if (scoped && handlers.length) {
           const handler = handlers.pop();
           handlers.push(async (req: any, res: any, next: any) => {
-            try { await withCalendarSource(() => handler(req,res,next)); }
+            try { await withCalendarSource(() => withBookingAuditRequest(req,res,() => handler(req,res,next))); }
             catch { if (!res.headersSent) res.status(503).json({ ok:false, message:"Calendrier indisponible ou en cours de synchronisation. Réessayez ou contactez le responsable." }); }
           });
         }

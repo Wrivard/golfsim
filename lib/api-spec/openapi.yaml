@@ -11,6 +11,29 @@ tags:
   - name: health
     description: Health operations
 paths:
+  /admin/booking-history:
+    get:
+      operationId: getBookingHistory
+      security: [{ staffSession: [] }]
+      parameters:
+        - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
+        - { in: query, name: action, schema: { type: string, enum: [all, pending, created, updated, deleted, imported, compensated, failed], default: all } }
+        - { in: query, name: from, schema: { type: string } }
+        - { in: query, name: to, schema: { type: string } }
+        - { in: query, name: bookingDate, schema: { type: string } }
+        - { in: query, name: bookingId, schema: { type: string, maxLength: 100 } }
+      responses:
+        "200":
+          description: Journal privé, non rétroactif ; aucune coordonnée client
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BookingHistoryPage" }
+        "401":
+          description: Session admin requise
+        "400":
+          description: Filtres invalides
+        "503":
+          description: Historique activé mais indisponible
   /admin/availability/optimized:
     get:
       operationId: getStaffAvailability
@@ -352,6 +375,45 @@ components:
       in: cookie
       name: gsim.sid
   schemas:
+    BookingHistorySnapshot:
+      type: [object, "null"]
+      required: [date, time, duration, bayType, players]
+      properties:
+        date: { type: [string, "null"] }
+        time: { type: [string, "null"] }
+        duration: { type: [string, "null"] }
+        bayType: { type: [string, "null"] }
+        players: { type: [integer, "null"] }
+    BookingHistoryEvent:
+      type: object
+      required: [id, bookingId, googleEventId, occurredAt, action, origin, actorId, actorLabel, correlationId, sourceRef, before, after, reason]
+      properties:
+        id: { type: string }
+        bookingId: { type: [string, "null"] }
+        googleEventId: { type: [string, "null"] }
+        occurredAt: { type: string }
+        action: { type: string, enum: [pending, created, updated, deleted, imported, compensated, failed] }
+        origin: { type: string, enum: [public, staff, league, calendar, system] }
+        actorId: { type: [string, "null"] }
+        actorLabel: { type: [string, "null"] }
+        correlationId: { type: string }
+        sourceRef: { type: string }
+        before: { $ref: "#/components/schemas/BookingHistorySnapshot" }
+        after: { $ref: "#/components/schemas/BookingHistorySnapshot" }
+        reason: { type: [string, "null"] }
+    BookingHistoryPage:
+      type: object
+      required: [ok, enabled, events, page, pageSize, total, totalPages]
+      properties:
+        ok: { type: boolean }
+        enabled: { type: boolean }
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/BookingHistoryEvent" }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
     SuccessResult:
       type: object
       required: [ok]

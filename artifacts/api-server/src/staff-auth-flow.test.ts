@@ -25,6 +25,7 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     SESSION_SECRET: "isolated-session-fixture-never-production",
     CRON_SECRET: "isolated-cron-fixture-never-production",
     CALENDAR_ENABLED: "false", CONTACT_EMAIL_ENABLED: "false",
+    BOOKING_HISTORY_ENABLED: "false",
     GOOGLE_CLIENT_ID: "fixture.apps.example.invalid", GOOGLE_CLIENT_SECRET: "fixture-only-not-a-real-secret",
   });
   const { runtimeSql } = await import("./runtime/sql");
@@ -51,13 +52,23 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
   // Availability reads only isolated fixtures, never the real bookings database.
   const { pool } = await import("@workspace/db");
   pool.query = (async () => ({rows:[],rowCount:0})) as unknown as typeof pool.query;
-  pool.connect = (async () => ({
+  let calendarLockConnections=0;
+  pool.connect = (async () => { calendarLockConnections++; return ({
     query: async (text: string) => ({rows:text.includes("pg_try_advisory_xact_lock")?[{locked:true}]:[]}),
     release() {},
-  })) as unknown as typeof pool.connect;
+  }); }) as unknown as typeof pool.connect;
   const bookings=new Map<string,Booking>();
   storage.getBookingsByDateRange = async (start,end) => [...bookings.values()].filter(b=>+b.date>=+start && +b.date<=+end);
   storage.getAllBookings = async () => [...bookings.values()];
+  storage.getBooking = async id => bookings.get(id);
+  storage.updateBookingWithConflictCheck = async (id,updates,conflicts,beforeSave) => {
+    const current=bookings.get(id);
+    if(!current)return {booking:null,conflict:false};
+    if(conflicts([...bookings.values()].filter(b=>b.id!==id),current))return {booking:null,conflict:true};
+    const next={...current,...updates};
+    if(beforeSave)await beforeSave(next,current);
+    bookings.set(id,next);return {booking:next,conflict:false};
+  };
   let nextBookingId=0;
   storage.createBookingWithConflictCheck = async (input,conflicts) => {
     if(conflicts([...bookings.values()])) return {booking:null,conflict:true};
@@ -80,6 +91,9 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
   const {google}=await import("googleapis");
   const calendarWrites: {calendarId:string;requestBody:{start:{dateTime:string};end:{dateTime:string}}}[]=[];
   const originalCalendar=google.calendar;
+  const calendarEdits:string[]=[],calendarDeletes:string[]=[];
+  let rejectEdit=false,rejectDelete=false;
+  let deleteFailureStatus=503;
   google.calendar=(()=>({
     events:{
       insert:async (input:typeof calendarWrites[number])=>{
@@ -87,7 +101,14 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
         calendarWrites.push(input);
         return {data:{id:`fixture-event-${calendarWrites.length}`}};
       },
-      delete:async ()=>{throw new Error("Unexpected isolated Calendar deletion");},
+      patch:async (input:{eventId:string})=>{
+        if(rejectEdit)throw Object.assign(new Error("Fixture Google failure"),{code:503});
+        calendarEdits.push(input.eventId);return {data:{id:input.eventId}};
+      },
+      delete:async (input:{eventId:string})=>{
+        if(rejectDelete)throw Object.assign(new Error("Fixture Google failure"),{code:deleteFailureStatus});
+        calendarDeletes.push(input.eventId);return {data:{}};
+      },
     },
   })) as unknown as typeof google.calendar;
   storage.getScheduleForDay = async dayOfWeek => ({
@@ -102,7 +123,7 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
   try {
     const login = (password: string) => fetch(base+"/api/auth/login",{method:"POST",headers,body:JSON.stringify({username:"fixture",password})});
     assert.equal((await fetch(base+"/api/book/batch",{method:"POST",headers,body:JSON.stringify({items:[{date:"2026-10-16",time:"08:01",bayType:"1",duration:"1h"}]})})).status,410);
-    for (const endpoint of ["/api/reservations","/api/admin/email-contacts/backfill-preview"]) {
+    for (const endpoint of ["/api/reservations","/api/admin/email-contacts/backfill-preview","/api/admin/booking-history"]) {
       assert.equal((await fetch(base+endpoint,{headers})).status,401);
     }
     for (const endpoint of ["/api/admin/email-contacts/backfill","/api/admin/email-contacts/withdrawal"]) {
@@ -115,6 +136,13 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     const setCookie = response.headers.get("set-cookie")!;
     assert.match(setCookie,/HttpOnly/); assert.match(setCookie,/Secure/);
     const cookie = setCookie.split(";")[0];
+    const locksBeforeHistory=calendarLockConnections;
+    const history = await fetch(base+"/api/admin/booking-history",{headers:{...headers,cookie}});
+    assert.equal(history.status,200);
+    assert.equal(history.headers.get("cache-control"),"no-store");
+    assert.equal((await history.json() as {enabled:boolean}).enabled,false);
+    assert.equal(calendarLockConnections,locksBeforeHistory,"read-only history stays usable without taking the Google/source lock");
+    assert.equal((await fetch(base+"/api/admin/booking-history?page=0",{headers:{...headers,cookie}})).status,400);
     const postBooking = (date:string,duration:string,time="10:00",sessionCookie=cookie) => fetch(base+"/api/admin/bookings",{
       method:"POST",headers:{...headers,cookie:sessionCookie},
       body:JSON.stringify({date,duration,time,bayType:"1",players:2,name:"Fixture 2027",email:"fixture@example.invalid",phone:"555-555-0100"}),
@@ -164,6 +192,39 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     storage.getScheduleForDay=async dayOfWeek=>({
       ...(await regularSchedule(dayOfWeek))!,lastBookingHour:25,lastBookingMinute:30,
     });
+    // Exercise real edit/delete handlers while provider and persistence stay isolated.
+    const editFixture=await postBooking("2027-12-19","0.5h","18:00");
+    assert.equal(editFixture.status,201);
+    const target=(await editFixture.json() as {booking:Booking}).booking;
+    const edit=(time:string,sessionCookie=cookie)=>fetch(base+`/api/admin/bookings/${target.id}`,{
+      method:"PUT",headers:{...headers,cookie:sessionCookie},body:JSON.stringify({date:"2027-12-20",time,duration:"0.5h",bayType:"3"}),
+    });
+    assert.equal((await edit("18:30","")).status,401);
+    assert.equal((await edit("18:30")).status,200);
+    assert.equal(bookings.get(target.id)!.time,"18:30");
+    assert.equal(bookings.get(target.id)!.date.toISOString().slice(0,10),"2027-12-20");
+    assert.equal(calendarEdits.length,1);
+    rejectEdit=true;
+    assert.equal((await edit("19:00")).status,500);
+    assert.equal(bookings.get(target.id)!.time,"18:30");
+    rejectEdit=false;
+    const remove=()=>fetch(base+`/api/admin/bookings/${target.id}`,{method:"DELETE",headers:{...headers,cookie}});
+    rejectDelete=true;
+    const unconfirmedRemoval=await remove();
+    assert.equal(unconfirmedRemoval.status,503);
+    assert.match((await unconfirmedRemoval.json() as {message:string}).message,/conservée/);
+    assert.ok(bookings.has(target.id));
+    rejectDelete=false;
+    assert.equal((await remove()).status,200);assert.equal(bookings.has(target.id),false);
+    assert.equal(calendarDeletes.length,1);assert.equal((await remove()).status,404);
+    const missingFixture=await postBooking("2027-12-19","0.5h","18:00");
+    assert.equal(missingFixture.status,201);
+    const missingId=(await missingFixture.json() as {booking:Booking}).booking.id;
+    rejectDelete=true;deleteFailureStatus=404;
+    assert.equal((await fetch(base+`/api/admin/bookings/${missingId}`,{method:"DELETE",headers:{...headers,cookie}})).status,200);
+    assert.equal(bookings.has(missingId),false,"a confirmed Google 404 still allows idempotent local removal");
+    rejectDelete=false;
+
     const midnight=await postBooking("2027-12-31","0.5h","24:30");
     assert.equal(midnight.status,201);
     assert.ok(calendarWrites.at(-1)!.requestBody.start.dateTime.startsWith("2028-01-01T00:30"));
