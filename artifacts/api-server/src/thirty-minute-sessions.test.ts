@@ -205,3 +205,45 @@ test("2 h 30, 3 h 30 and 5 h sessions integrate with optimization, closing bound
     }
   }
 });
+
+test("mixed 9-duration simulation and overnight 5 h boundaries maintain zero overlaps and exact gap fits", () => {
+  const bays = [1, 2, 3, 4].map(n => ({ id: String(n), name: `Baie ${n}` }));
+  const schedule: DaySchedule = { openHour: 8, openMinute: 0, lastBookingHour: 22, lastBookingMinute: 0, closeHour: 23, closeMinute: 0 };
+  const allDurations = BOOKING_DURATIONS.map(d => d.minutes);
+  for (const seed of [13, 37, 101, 257]) {
+    let s = seed;
+    const nextRand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) >>> 16);
+    const placed: BookingRecord[] = [];
+    for (let i = 0; i < 40; i++) {
+      const dur = allDurations[nextRand() % allDurations.length];
+      const slots = getOptimizedStartTimes(date, dur, placed, bays, schedule);
+      if (slots.length === 0) continue;
+      const pick = slots[nextRand() % slots.length];
+      const start = new Date(pick.time);
+      const end = new Date(start.getTime() + dur * 60000);
+      for (const existing of placed) {
+        if (existing.simulatorId !== pick.assignedBayId) continue;
+        const eStart = new Date(existing.startTime);
+        const eEnd = new Date(existing.endTime);
+        assert.ok(end <= eStart || start >= eEnd, `overlap on bay ${pick.assignedBayId} for ${dur}m`);
+      }
+      placed.push({ id: `${seed}-${i}`, simulatorId: pick.assignedBayId, startTime: start.toISOString(), endTime: end.toISOString(), customerName: "sim" });
+    }
+    assert.ok(placed.length >= 12, `expected realistic fill for seed ${seed}`);
+  }
+  // Exact gap fills for 2 h 30 (150m), 3 h 30 (210m) and 5 h (300m)
+  for (const [gapStart, gapEnd, dur] of [["10:00", "12:30", 150], ["10:00", "13:30", 210], ["10:00", "15:00", 300]] as const) {
+    const occ = [record("08:00", 120, "1"), record(gapEnd, 120, "1")];
+    const slots = getOptimizedStartTimes(date, dur, occ, [{ id: "1", name: "Baie 1" }], schedule);
+    const fit = slots.find(sl => sl.time === at(gapStart));
+    assert.ok(fit, `expected exact ${dur}m gap ${gapStart}-${gapEnd}`);
+    assert.equal(fit.breakdown?.perfectFit, 20000);
+    assert.equal(fit.label, "Meilleur choix");
+  }
+  // Overnight ceiling (close 02:00 / 26:00, last start 24:00)
+  const overnight: DaySchedule = { openHour: 8, openMinute: 0, lastBookingHour: 24, lastBookingMinute: 0, closeHour: 26, closeMinute: 0 };
+  assert.equal(isStaffSlotAvailable(date, "21:00", 300, "1", [], overnight), true);
+  assert.equal(isStaffSlotAvailable(date, "21:30", 300, "1", [], overnight), false);
+  assert.equal(isStaffSlotAvailable(date, "22:30", 210, "1", [], overnight), true);
+  assert.equal(isStaffSlotAvailable(date, "23:00", 210, "1", [], overnight), false);
+});
