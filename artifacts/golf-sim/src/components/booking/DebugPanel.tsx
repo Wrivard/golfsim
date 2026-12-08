@@ -14,41 +14,46 @@ interface DebugPanelProps {
   schedule?: DaySchedule | null;
 }
 
-function BayTimeline({ bayId, bayName, bookings, hoveredSlot, schedule }: { 
+function BayTimeline({ bayId, bayName, bookings, hoveredSlot, schedule, selectedDate }: { 
   bayId: string; 
   bayName: string; 
   bookings: Booking[];
   hoveredSlot: TimeSlot | null;
   schedule?: DaySchedule | null;
+  selectedDate: Date;
 }) {
-  const bayBookings = bookings.filter(b => b.simulatorId === bayId);
   const HOURS_START = schedule?.openHour ?? 8;
+  const OPEN_MINUTE = schedule?.openMinute ?? 0;
   const HOURS_END = schedule?.closeHour ?? 23;
-  const TOTAL_MINUTES = (HOURS_END - HOURS_START) * 60;
+  const CLOSE_MINUTE = schedule?.closeMinute ?? 0;
 
-  const getPosition = (timeStr: string) => {
-    const timePart = timeStr.includes('T') ? timeStr.split('T')[1].substring(0, 5) : timeStr;
-    let [h, m] = timePart.split(':').map(Number);
-    if (HOURS_END >= 24 && h < HOURS_START) {
-      h += 24;
-    }
-    const minutes = (h - HOURS_START) * 60 + m;
-    return Math.max(0, Math.min(100, (minutes / TOTAL_MINUTES) * 100));
-  };
+  const [year, month, day] = format(selectedDate, "yyyy-MM-dd").split("-").map(Number);
+  const windowStartMs = Date.UTC(year, month - 1, day, HOURS_START, OPEN_MINUTE);
+  const windowEndMs = Date.UTC(year, month - 1, day, HOURS_END, CLOSE_MINUTE);
+  const windowDurationMs = Math.max(1, windowEndMs - windowStartMs);
+
+  const bayBookings = bookings.filter((b) => {
+    if (b.simulatorId !== bayId) return false;
+    const startMs = Date.parse(b.startTime);
+    const endMs = Date.parse(b.endTime);
+    return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > windowStartMs && startMs < windowEndMs;
+  });
+
+  const getPositionFromMs = (ms: number) =>
+    Math.max(0, Math.min(100, ((ms - windowStartMs) / windowDurationMs) * 100));
 
   const hoveredBayEval = hoveredSlot?.allBays?.find(b => b.bayId === bayId);
   const isHoveredBay = hoveredSlot?.assignedBayId === bayId;
 
   let hoveredBlock: { left: number; width: number } | null = null;
-  if (hoveredSlot) {
+  if (hoveredSlot && isHoveredBay) {
     const store = useBookingStore.getState();
     const dur = store.selectedDuration || 60;
-    const startTime = hoveredSlot.time;
-    const left = getPosition(startTime);
-    const widthMinutes = dur;
-    const width = (widthMinutes / TOTAL_MINUTES) * 100;
-    if (isHoveredBay) {
-      hoveredBlock = { left, width };
+    const slotStartMs = Date.parse(hoveredSlot.time);
+    if (Number.isFinite(slotStartMs)) {
+      const left = getPositionFromMs(slotStartMs);
+      const right = getPositionFromMs(slotStartMs + dur * 60000);
+      hoveredBlock = { left, width: Math.max(0, right - left) };
     }
   }
 
@@ -65,12 +70,12 @@ function BayTimeline({ bayId, bayName, bookings, hoveredSlot, schedule }: {
       </div>
       <div className="relative h-6 bg-gray-800 rounded overflow-hidden border border-gray-700">
         {bayBookings.map((booking, i) => {
-          const left = getPosition(booking.startTime);
-          const right = getPosition(booking.endTime);
-          const width = right - left;
+          const left = getPositionFromMs(Date.parse(booking.startTime));
+          const right = getPositionFromMs(Date.parse(booking.endTime));
+          const width = Math.max(0, right - left);
           return (
             <div
-              key={i}
+              key={booking.id || i}
               className="absolute top-0 h-full bg-primary/80 rounded-sm"
               style={{ left: `${left}%`, width: `${width}%` }}
               title={`Occupation: ${booking.startTime.split('T')[1]?.substring(0,5)} - ${booking.endTime.split('T')[1]?.substring(0,5)}`}
@@ -240,6 +245,7 @@ export function DebugPanel({ slots, bookings, hoveredSlot, selectedDuration, sch
                 bookings={bookings}
                 hoveredSlot={hoveredSlot}
                 schedule={schedule}
+                selectedDate={selectedDate}
               />
             ))}
           </div>
