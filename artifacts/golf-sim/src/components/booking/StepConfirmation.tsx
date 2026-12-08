@@ -251,10 +251,11 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
       )}
       {protection.token && protection.siteKey && <TurnstileChallenge siteKey={protection.siteKey}
         binding={protection.token.split(".").at(-1) || ""} onToken={setTurnstileToken} />}
-      <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4">
         <Button 
+          size="lg"
           variant="outline" 
-          className="w-full sm:w-1/3 border-foreground/20"
+          className="w-full sm:w-auto sm:px-6 border-foreground/20 rounded-full"
           onClick={() => setStep(3)}
           disabled={bookingMutation.isPending}
           data-testid="button-back-details"
@@ -263,19 +264,19 @@ export function StepConfirmation({ protection }: { protection: BookingProtection
         </Button>
         <Button 
           size="lg" 
-          className="w-full sm:w-2/3 bg-primary hover:bg-primary/90 text-base sm:text-lg font-bold uppercase tracking-wider shadow-lg shadow-primary/20 rounded-full"
+          className="w-full sm:flex-1 bg-primary hover:bg-primary/90 text-sm sm:text-base font-bold uppercase tracking-wide shadow-lg shadow-primary/20 rounded-full px-6"
           onClick={handleConfirm}
           disabled={bookingMutation.isPending || !protection.ready || !turnstileToken}
           data-testid="button-confirm"
         >
           {bookingMutation.isPending ? (
             <>
-              <Loader2 className="mr-2 w-5 h-5 animate-spin" />
+              <Loader2 className="mr-2 w-4 h-4 animate-spin shrink-0" />
               Réservation...
             </>
           ) : (
             <>
-              Confirmer la réservation <ArrowRight className="ml-2 w-5 h-5 shrink-0" />
+              Confirmer la réservation <ArrowRight className="ml-2 w-4 h-4 shrink-0" />
             </>
           )}
         </Button>
