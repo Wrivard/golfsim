@@ -19,11 +19,11 @@ export function StepDuration() {
       </p>
 
       <div className="grid grid-cols-2 gap-4 w-full max-w-lg">
-        {BOOKING_DURATIONS.map((d, i) => (
+        {BOOKING_DURATIONS.map((d) => (
           <button
             key={d.value}
             onClick={() => handleSelect(d.minutes)}
-            className={`group relative flex flex-col items-center justify-center py-8 px-6 rounded-xl border-2 border-foreground/10 bg-white hover:border-primary hover:shadow-lg active:scale-[0.98] transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary ${i === 0 ? "col-span-2" : ""}`}
+            className="group relative flex flex-col items-center justify-center py-8 px-6 rounded-xl border-2 border-foreground/10 bg-white hover:border-primary hover:shadow-lg active:scale-[0.98] transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-primary"
             data-testid={`duration-${d.minutes}`}
           >
             {BADGES[d.minutes] && (

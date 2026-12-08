@@ -39,14 +39,14 @@ export default function Rates() {
                 <span className="text-muted-foreground font-sans font-bold text-sm uppercase tracking-wider">/h — Session (2-4h)</span>
               </div>
               <p className="text-sm text-muted-foreground font-sans mt-2">Soit 56$ pour 2 h, 84$ pour 3 h et 112$ pour 4 h.</p>
-              <p className="text-sm font-sans font-medium mt-3" data-testid="text-rate-30min">Séances de 30 min également disponibles.</p>
+              <p className="text-sm font-sans font-medium mt-3" data-testid="text-rate-30min">Séances de 30 min et 1 h 30 également disponibles.</p>
             </div>
             <ul className="space-y-4 mb-12 flex-grow">
               <li className="flex items-center gap-4 text-sm font-sans font-medium">
                 <div className="w-6 h-6 rounded-full bg-foreground/5 flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
                   <Check className="w-3 h-3" />
                 </div>
-                <span>Séances de 30 min, 1 h, 2 h, 3 h ou 4 h</span>
+                <span>Séances de 30 min, 1 h, 1 h 30, 2 h, 3 h ou 4 h</span>
               </li>
               <li className="flex items-center gap-4 text-sm font-sans font-medium">
                 <div className="w-6 h-6 rounded-full bg-foreground/5 flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">

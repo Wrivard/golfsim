@@ -982,7 +982,7 @@ export async function registerRoutes(
 
       const durationMinutes = Number(duration);
       if (!isOfferedDurationMinutes(durationMinutes)) {
-        return res.status(400).json({ ok: false, message: "Choisissez 30 min, 1 h, 2 h, 3 h ou 4 h." });
+        return res.status(400).json({ ok: false, message: "Choisissez 30 min, 1 h, 1 h 30, 2 h, 3 h ou 4 h." });
       }
 
       const targetDate = new Date(`${date}T00:00:00.000Z`);

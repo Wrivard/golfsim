@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addMinutes } from "date-fns";
+import { BOOKING_DURATION_MINUTES } from "@workspace/booking-domain";
 import { getOptimizedStartTimes, type BookingRecord, type DaySchedule, type Simulator, validateBayAssignment } from "./booking-logic";
 import { originalBayScore, baselineBayForRequest } from "./booking-baseline.fixture";
 import { measureFreeSegment, measurePlacement } from "./booking-scoring";
@@ -226,7 +227,7 @@ function inventory(bookings: BookingRecord[], day: Date): Omit<Inventory, "accep
   const close = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 15);
   const result = {
     unsellableMinutes: 0, bookableCoverageMinutes: 0,
-    remainingStarts: [0, 0, 0, 0, 0],
+    remainingStarts: BOOKING_DURATION_MINUTES.map(() => 0),
   };
   for (const bay of simulationBays) {
     const ordered = bookings.filter(b => b.simulatorId === bay.id)
@@ -260,7 +261,7 @@ function deterministicRequests(seed: number): Array<{ minute: number; duration: 
 test("identical seeded sequential requests compare baseline and new bay choices", () => {
   const aggregate = (): Inventory => ({
     accepted: 0, unsellableMinutes: 0, bookableCoverageMinutes: 0,
-    remainingStarts: [0, 0, 0, 0, 0],
+    remainingStarts: BOOKING_DURATION_MINUTES.map(() => 0),
   });
   const baselineTotal = aggregate();
   const newTotal = aggregate();
@@ -301,13 +302,13 @@ test("identical seeded sequential requests compare baseline and new bay choices"
   }
   assert.ok(baselineTotal.accepted <= seeds.length * 24);
   assert.ok(newTotal.accepted <= seeds.length * 24);
-  assert.equal(baselineTotal.remainingStarts.length, 5);
-  assert.equal(newTotal.remainingStarts.length, 5);
+  assert.equal(baselineTotal.remainingStarts.length, BOOKING_DURATION_MINUTES.length);
+  assert.equal(newTotal.remainingStarts.length, BOOKING_DURATION_MINUTES.length);
   console.log(JSON.stringify({
     simulation: { seeds, requestsPerSeed: 24, divergentAssignments, divergentAcceptance },
     baseline: baselineTotal, new: newTotal,
     // Coverage counts the union of minutes included in at least one remaining
     // valid start, not the sum of mutually overlapping booking opportunities.
-    startsOrderHours: [0.5, 1, 2, 3, 4],
+    startsOrderHours: BOOKING_DURATION_MINUTES.map(m => m / 60),
   }));
 });

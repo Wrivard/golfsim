@@ -163,7 +163,7 @@ test("real production bootstrap and staff routes authenticate, persist, reject a
     // Exercise the real POST route and Calendar payload, not a mocked HTTP success.
     // Only the persistence/provider boundaries are simulated; no external event is sent.
     process.env.CALENDAR_ENABLED="true";
-    const durations=[["0.5h",30],["1h",60],["2h",120],["3h",180],["4h",240]] as const;
+    const durations=[["0.5h",30],["1h",60],["1.5h",90],["2h",120],["3h",180],["4h",240]] as const;
     for(let month=1;month<=12;month++){
       const date=`2027-${String(month).padStart(2,"0")}-15`;
       for(const [duration,minutes] of durations){

@@ -12,6 +12,7 @@ export type BookingUpdateDuration = typeof BookingUpdateDuration[keyof typeof Bo
 export const BookingUpdateDuration = {
   '05h': '0.5h',
   '1h': '1h',
+  '15h': '1.5h',
   '2h': '2h',
   '3h': '3h',
   '4h': '4h',

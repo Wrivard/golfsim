@@ -223,6 +223,7 @@ export type PublicBookingInputDuration = typeof PublicBookingInputDuration[keyof
 export const PublicBookingInputDuration = {
   '05h': '0.5h',
   '1h': '1h',
+  '15h': '1.5h',
   '2h': '2h',
   '3h': '3h',
   '4h': '4h',
@@ -338,6 +339,7 @@ export type BookingUpdateDuration = typeof BookingUpdateDuration[keyof typeof Bo
 export const BookingUpdateDuration = {
   '05h': '0.5h',
   '1h': '1h',
+  '15h': '1.5h',
   '2h': '2h',
   '3h': '3h',
   '4h': '4h',
@@ -449,6 +451,7 @@ export type GetStaffAvailabilityDuration = typeof GetStaffAvailabilityDuration[k
 export const GetStaffAvailabilityDuration = {
   NUMBER_30: 30,
   NUMBER_60: 60,
+  NUMBER_90: 90,
   NUMBER_120: 120,
   NUMBER_180: 180,
   NUMBER_240: 240,

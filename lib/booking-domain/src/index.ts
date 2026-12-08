@@ -9,10 +9,11 @@ export function durationMinutes(value: string): number {
 }
 
 /** New sales use this catalogue; reading historical/imported durations stays permissive. */
-export const BOOKING_DURATION_VALUES = ["0.5h", "1h", "2h", "3h", "4h"] as const;
+export const BOOKING_DURATION_VALUES = ["0.5h", "1h", "1.5h", "2h", "3h", "4h"] as const;
 export const BOOKING_DURATIONS = [
   { value: "0.5h", minutes: 30, label: "30 min", price: null },
   { value: "1h", minutes: 60, label: "1 h", price: 25 },
+  { value: "1.5h", minutes: 90, label: "1 h 30", price: null },
   { value: "2h", minutes: 120, label: "2 h", price: 56 },
   { value: "3h", minutes: 180, label: "3 h", price: 84 },
   { value: "4h", minutes: 240, label: "4 h", price: 112 },
