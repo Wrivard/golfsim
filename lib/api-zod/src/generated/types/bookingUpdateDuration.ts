@@ -14,6 +14,9 @@ export const BookingUpdateDuration = {
   '1h': '1h',
   '15h': '1.5h',
   '2h': '2h',
+  '25h': '2.5h',
   '3h': '3h',
+  '35h': '3.5h',
   '4h': '4h',
+  '5h': '5h',
 } as const;

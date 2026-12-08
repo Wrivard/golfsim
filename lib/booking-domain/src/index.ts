@@ -9,14 +9,17 @@ export function durationMinutes(value: string): number {
 }
 
 /** New sales use this catalogue; reading historical/imported durations stays permissive. */
-export const BOOKING_DURATION_VALUES = ["0.5h", "1h", "1.5h", "2h", "3h", "4h"] as const;
+export const BOOKING_DURATION_VALUES = ["0.5h", "1h", "1.5h", "2h", "2.5h", "3h", "3.5h", "4h", "5h"] as const;
 export const BOOKING_DURATIONS = [
   { value: "0.5h", minutes: 30, label: "30 min", price: null },
   { value: "1h", minutes: 60, label: "1 h", price: 25 },
   { value: "1.5h", minutes: 90, label: "1 h 30", price: null },
   { value: "2h", minutes: 120, label: "2 h", price: 56 },
+  { value: "2.5h", minutes: 150, label: "2 h 30", price: null },
   { value: "3h", minutes: 180, label: "3 h", price: 84 },
+  { value: "3.5h", minutes: 210, label: "3 h 30", price: null },
   { value: "4h", minutes: 240, label: "4 h", price: 112 },
+  { value: "5h", minutes: 300, label: "5 h", price: null },
 ] as const;
 export const BOOKING_DURATION_MINUTES: readonly number[] = BOOKING_DURATIONS.map(option => option.minutes);
 

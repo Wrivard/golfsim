@@ -42,7 +42,7 @@ export function measureFreeSegment(
         const finish = addMinutes(slot, duration);
         if (finish > end || finish > closeTime) continue;
         startsByDuration[index]++;
-        if (duration === 240) longStarts++;
+        if (duration >= 240) longStarts++;
         if (duration === 180) mediumStarts++;
         ranges.push([slot.getTime(), finish.getTime()]);
       }

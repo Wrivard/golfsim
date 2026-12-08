@@ -225,8 +225,11 @@ export const PublicBookingInputDuration = {
   '1h': '1h',
   '15h': '1.5h',
   '2h': '2h',
+  '25h': '2.5h',
   '3h': '3h',
+  '35h': '3.5h',
   '4h': '4h',
+  '5h': '5h',
 } as const;
 
 export type PublicBookingInputBayType = typeof PublicBookingInputBayType[keyof typeof PublicBookingInputBayType];
@@ -341,8 +344,11 @@ export const BookingUpdateDuration = {
   '1h': '1h',
   '15h': '1.5h',
   '2h': '2h',
+  '25h': '2.5h',
   '3h': '3h',
+  '35h': '3.5h',
   '4h': '4h',
+  '5h': '5h',
 } as const;
 
 export type BookingUpdateBayType = typeof BookingUpdateBayType[keyof typeof BookingUpdateBayType];
@@ -453,8 +459,11 @@ export const GetStaffAvailabilityDuration = {
   NUMBER_60: 60,
   NUMBER_90: 90,
   NUMBER_120: 120,
+  NUMBER_150: 150,
   NUMBER_180: 180,
+  NUMBER_210: 210,
   NUMBER_240: 240,
+  NUMBER_300: 300,
 } as const;
 
 export type GetStaffAvailability200SlotsItem = {

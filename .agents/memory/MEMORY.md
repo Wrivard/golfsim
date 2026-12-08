@@ -23,5 +23,5 @@
 - [Overnight schedule ceiling](overnight-operating-hours.md) — operating hours and calendar display stop at 02:00; the last-start cutoff is separate from session end.
 - [Dependency scan coverage](dependency-scan-coverage.md) — a clean package-manager audit can still miss advisories; verify independently across archived lockfiles too.
 - [Vercel source assets](vercel-source-assets.md) — Vercel Git builds cannot rely on globally ignored attached_assets; keep imported product images in tracked artifact source.
-- [Durées commerciales](booking-duration-policy.md) — 30 min, 1 h, 1 h 30 et 2–4 h (public/admin/ligues) ; aucun prix pour 30 min ni 1 h 30 tant que non fixé.
+- [Durées commerciales](booking-duration-policy.md) — 30 min, 1 h à 4 h (avec demi-heures) et 5 h (public/admin/ligues) ; aucun prix sur 30 min, 1 h 30, 2 h 30, 3 h 30 et 5 h.
 - [Reconnexion du personnel](staff-session-recovery.md) — conserver le brouillon en mémoire lors d’une reconnexion, sans désactiver la protection admin.

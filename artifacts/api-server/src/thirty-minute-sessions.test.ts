@@ -29,26 +29,28 @@ const record = (time: string, minutes = 30, bay = "1"): BookingRecord => ({
   startTime: at(time), endTime: new Date(+new Date(at(time)) + minutes * 60000).toISOString(),
 });
 
-test("six sale durations share readable labels and explicitly unknown 30 min / 1 h 30 prices", () => {
-  assert.deepEqual(BOOKING_DURATIONS.map(d => d.minutes), [30, 60, 90, 120, 180, 240]);
-  assert.deepEqual(BOOKING_DURATIONS.map(d => bookingPrice(d.value)), [null, 25, null, 56, 84, 112]);
-  assert.equal(bookingPrice("0h30"), null);
-  assert.equal(bookingPrice(30), null);
-  assert.equal(bookingPrice("1.5h"), null);
-  assert.equal(bookingPrice("1h30"), null);
-  assert.equal(bookingPrice(90), null);
+test("nine sale durations share readable labels and explicitly unknown prices on unpriced options", () => {
+  assert.deepEqual(BOOKING_DURATIONS.map(d => d.minutes), [30, 60, 90, 120, 150, 180, 210, 240, 300]);
+  assert.deepEqual(BOOKING_DURATIONS.map(d => bookingPrice(d.value)), [null, 25, null, 56, null, 84, null, 112, null]);
+  for (const unpriced of ["0h30", 30, "1.5h", "1h30", 90, "2.5h", "2h30", 150, "3.5h", "3h30", 210, "5h", 300] as const) {
+    assert.equal(bookingPrice(unpriced), null, String(unpriced));
+  }
   for (const value of ["0.5h", "0h30"]) {
     assert.equal(durationMinutes(value), 30);
     assert.equal(formatDuration(value), "30 min");
   }
   assert.equal(formatDuration("1.5h"), "1 h 30 min");
-  assert.equal(formatDuration("1h30"), "1 h 30 min");
-  assert.equal(formatDuration(90), "1 h 30 min");
+  assert.equal(formatDuration("2.5h"), "2 h 30 min");
+  assert.equal(formatDuration("3.5h"), "3 h 30 min");
+  assert.equal(formatDuration("5h"), "5 h");
   assert.equal(formatDuration("invalid"), "Durée inconnue");
   assert.equal(isOfferedDuration("1.5h"), true);
-  assert.equal(isOfferedDuration("1h30"), true);
-  assert.equal(isOfferedDuration("2h30"), false);
-  assert.equal(bookingPrice("2h30"), null);
+  assert.equal(isOfferedDuration("2.5h"), true);
+  assert.equal(isOfferedDuration("3.5h"), true);
+  assert.equal(isOfferedDuration("5h"), true);
+  assert.equal(isOfferedDuration("4.5h"), false);
+  assert.equal(isOfferedDuration("4h30"), false);
+  assert.equal(bookingPrice("4h30"), null);
 });
 
 test("public, staff, edit and generated contracts accept precisely the new sales catalogue", () => {
@@ -59,11 +61,11 @@ test("public, staff, edit and generated contracts accept precisely the new sales
     assert.equal(CreatePublicBookingBody.safeParse({...base, duration:value, turnstileToken:"fixture"}).success, true);
     assert.equal(GetStaffAvailabilityQueryParams.safeParse({date, duration:minutes}).success, true);
   }
-  for (const duration of ["0h", "30min", "2.5h", "3.5h", "5h", "30garbage"]) {
+  for (const duration of ["0h", "30min", "4.5h", "6h", "30garbage"]) {
     assert.equal(staffBookingSchema.safeParse({...base, duration}).success, false, duration);
     assert.equal(bookingRequestSchema.safeParse({...base, duration}).success, false, duration);
   }
-  for (const duration of [0, 15, 30.5, 150, 210, 300]) {
+  for (const duration of [0, 15, 30.5, 270, 360]) {
     assert.equal(GetStaffAvailabilityQueryParams.safeParse({date, duration}).success, false);
   }
   // An imported duration can be retained when only contact data is changed.
@@ -176,5 +178,30 @@ test("ninety-minute sessions integrate with slot optimization, Calendar round-tr
     const mail = bookingTemplate([{ ...base, duration: "1.5h", date: new Date("2026-10-16T00:00:00Z"), id: "fixture-90", notes: null }], audience);
     assert.match(mail.text, /1 h 30 min/);
     assert.doesNotMatch(mail.text, /1\.5h|0\s*\$|37[.,]50|42\s*\$/);
+  }
+});
+
+test("2 h 30, 3 h 30 and 5 h sessions integrate with optimization, closing boundaries, Calendar and emails", () => {
+  const schedule: DaySchedule = { openHour: 8, openMinute: 0, lastBookingHour: 22, lastBookingMinute: 0, closeHour: 23, closeMinute: 0 };
+  const cases = [
+    { value: "2.5h", minutes: 150, label: /2 h 30 min/, lastValid: "20:30", firstInvalid: "21:00", forbiddenPrice: /2\.5h|0\s*\$|70\s*\$/ },
+    { value: "3.5h", minutes: 210, label: /3 h 30 min/, lastValid: "19:30", firstInvalid: "20:00", forbiddenPrice: /3\.5h|0\s*\$|98\s*\$/ },
+    { value: "5h", minutes: 300, label: /5 h/, lastValid: "18:00", firstInvalid: "18:30", forbiddenPrice: /0\s*\$|140\s*\$/ },
+  ] as const;
+  for (const c of cases) {
+    const slots = getOptimizedStartTimes(date, c.minutes, [], [{ id: "1", name: "Baie 1" }], schedule);
+    assert.equal(slots.some(s => s.time === at(c.lastValid)), true, `${c.value} should allow ${c.lastValid}`);
+    assert.equal(slots.some(s => s.time === at(c.firstInvalid)), false, `${c.value} must reject ${c.firstInvalid}`);
+    assert.equal(isStaffSlotAvailable(date, c.lastValid, c.minutes, "1", [], schedule), true);
+    assert.equal(isStaffSlotAvailable(date, c.firstInvalid, c.minutes, "1", [], schedule), false);
+    const event = calendarEventForBooking({ ...base, duration: c.value, id: `fixture-${c.minutes}`, date: new Date("2026-10-16T00:00:00Z"), time: "10:00" });
+    assert.equal(+new Date(event.end.dateTime) - +new Date(event.start.dateTime), c.minutes * 60000);
+    const imported = parseCalendarEvent({ ...event, id: `fixture-${c.minutes}`, start: { dateTime: `${event.start.dateTime}-04:00` }, end: { dateTime: `${event.end.dateTime}-04:00` } });
+    assert.equal(durationMinutes(imported!.duration), c.minutes);
+    for (const audience of ["owner", "customer"] as const) {
+      const mail = bookingTemplate([{ ...base, duration: c.value, date: new Date("2026-10-16T00:00:00Z"), id: `fixture-${c.minutes}`, notes: null }], audience);
+      assert.match(mail.text, c.label);
+      assert.doesNotMatch(mail.text, c.forbiddenPrice);
+    }
   }
 });

@@ -64,7 +64,7 @@ export const GetBookingHistoryResponse = zod.object({
 
 export const GetStaffAvailabilityQueryParams = zod.object({
   "date": zod.date(),
-  "duration": zod.union([zod.literal(30),zod.literal(60),zod.literal(90),zod.literal(120),zod.literal(180),zod.literal(240)])
+  "duration": zod.union([zod.literal(30),zod.literal(60),zod.literal(90),zod.literal(120),zod.literal(150),zod.literal(180),zod.literal(210),zod.literal(240),zod.literal(300)])
 })
 
 export const GetStaffAvailabilityResponse = zod.object({
@@ -356,7 +356,7 @@ export const CreatePublicBookingBody = zod.object({
   "email": zod.string().email(),
   "date": zod.coerce.date(),
   "time": zod.string().regex(createPublicBookingBodyTimeRegExp),
-  "duration": zod.enum(['0.5h', '1h', '1.5h', '2h', '3h', '4h']),
+  "duration": zod.enum(['0.5h', '1h', '1.5h', '2h', '2.5h', '3h', '3.5h', '4h', '5h']),
   "bayType": zod.enum(['1', '2', '3', '4']),
   "players": zod.number().int().min(1).max(createPublicBookingBodyPlayersMax),
   "phone": zod.string().optional(),
@@ -469,7 +469,7 @@ export const EditAdminBookingBody = zod.object({
   "phone": zod.string().max(editAdminBookingBodyPhoneMax).nullish(),
   "date": zod.coerce.date().optional(),
   "time": zod.string().regex(editAdminBookingBodyTimeRegExp).optional(),
-  "duration": zod.enum(['0.5h', '1h', '1.5h', '2h', '3h', '4h']).optional(),
+  "duration": zod.enum(['0.5h', '1h', '1.5h', '2h', '2.5h', '3h', '3.5h', '4h', '5h']).optional(),
   "bayType": zod.enum(['1', '2', '3', '4']).optional(),
   "players": zod.number().int().min(1).max(editAdminBookingBodyPlayersMax).optional(),
   "notes": zod.string().max(editAdminBookingBodyNotesMax).nullish()

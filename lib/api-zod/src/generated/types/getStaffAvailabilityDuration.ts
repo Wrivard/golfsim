@@ -14,6 +14,9 @@ export const GetStaffAvailabilityDuration = {
   NUMBER_60: 60,
   NUMBER_90: 90,
   NUMBER_120: 120,
+  NUMBER_150: 150,
   NUMBER_180: 180,
+  NUMBER_210: 210,
   NUMBER_240: 240,
+  NUMBER_300: 300,
 } as const;
